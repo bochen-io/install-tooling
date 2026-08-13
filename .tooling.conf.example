@@ -1,0 +1,8 @@
+# Copy to .tooling.conf next to install-tooling.sh, then edit.
+# Only PROJECT is required.
+
+PROJECT=group/subgroup/repo   # GitLab project publishing the package
+# PACKAGE=tools               # generic package name        (default: tools)
+# TARGET=tooling              # install directory           (default: tooling)
+# HOST=https://gitlab.com     # GitLab instance             (default: gitlab.com)
+# VAULT=my-vault              # 1Password vault holding TOOLING_REGISTRY_TOKEN
