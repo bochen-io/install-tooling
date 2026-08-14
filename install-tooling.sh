@@ -21,6 +21,9 @@ set -euo pipefail
 #     HOST=https://gitlab.com         GitLab instance    (default: gitlab.com)
 #     VAULT=<vault>                   1Password vault holding the token
 #
+# The auth header is derived from the token prefix (gldt- / glpat- / glcbt-);
+# TOOLING_TOKEN_HEADER overrides it for anything unrecognised.
+#
 # Usage:
 #   ./install-tooling.sh            install the version in .tooling-version
 #   ./install-tooling.sh --check    verify what is installed matches
@@ -96,15 +99,32 @@ fi
   echo "Set TOOLING_REGISTRY_TOKEN, or add VAULT=<vault> to ${CONF} and sign in to 1Password." >&2
   exit 1; }
 
+# GitLab wants a different header per credential type, all against the same
+# endpoint. Guessing wrong returns 401 on a perfectly valid token, which reads
+# like a typo rather than a header mismatch — so detect it by prefix.
+#
+#   gldt-   deploy token   (per-recipient, scoped, revocable individually)
+#   glpat-  personal / project access token
+#   glcbt-  CI job token
+case "$TOKEN" in
+  gldt-*)  AUTH_HEADER="DEPLOY-TOKEN" ;;
+  glcbt-*) AUTH_HEADER="JOB-TOKEN" ;;
+  glpat-*) AUTH_HEADER="PRIVATE-TOKEN" ;;
+  *)       AUTH_HEADER="${TOOLING_TOKEN_HEADER:-PRIVATE-TOKEN}" ;;
+esac
+
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 BASE="${API}/projects/${PACKAGE_PROJECT}/packages/generic/${PACKAGE}/${VERSION}"
 
 echo "Fetching ${PACKAGE} ${VERSION} from ${PROJECT}..."
 for f in "${PACKAGE}-${VERSION}.tar.gz" "${PACKAGE}-${VERSION}.tar.gz.sha256"; do
   curl --fail --silent --show-error --location \
-    --header "PRIVATE-TOKEN: ${TOKEN}" \
+    --header "${AUTH_HEADER}: ${TOKEN}" \
     --output "${TMP}/${f}" "${BASE}/${f}" || {
-      echo "Error: cannot download ${f} — check the version exists and the token is valid." >&2
+      echo "Error: cannot download ${f}." >&2
+      echo "  version:  ${VERSION} — does it exist in ${PROJECT}?" >&2
+      echo "  auth:     sent as ${AUTH_HEADER} (detected from the token prefix)" >&2
+      echo "  override: set TOOLING_TOKEN_HEADER if the prefix is unrecognised" >&2
       exit 1; }
 done
 

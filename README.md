@@ -51,8 +51,24 @@ merge to `main`.
 
 ## Token
 
-Either works; the environment variable wins, so CI needs no password manager
-and a developer with 1Password never pastes a token anywhere.
+The auth header is chosen from the token prefix, because GitLab wants a
+different one per credential type against the same endpoint — and sending the
+wrong one returns 401 on a valid token, which reads like a typo:
+
+| Prefix | Header | Credential |
+|---|---|---|
+| `gldt-` | `DEPLOY-TOKEN` | deploy token — per recipient, scoped, revocable alone |
+| `glpat-` | `PRIVATE-TOKEN` | personal / project access token |
+| `glcbt-` | `JOB-TOKEN` | CI job token |
+
+Anything unrecognised falls back to `PRIVATE-TOKEN`; set `TOOLING_TOKEN_HEADER`
+to override.
+
+Prefer a **deploy token** scoped to `read_package_registry`, issued on the
+project rather than the group — a group token grants access to every project's
+packages in it. Either credential works; the environment variable wins, so CI
+needs no password manager and a developer with 1Password never pastes a token
+anywhere.
 
 ```bash
 TOOLING_REGISTRY_TOKEN=glpat-xxx ./install-tooling.sh
